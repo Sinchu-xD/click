@@ -1142,6 +1142,42 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+def test_error_hint_show_envvar_auto_prefix(runner):
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option("--port", type=int, required=True, show_envvar=True)
+    def cli(port):
+        click.echo(port)
+
+    missing = runner.invoke(cli, [])
+    assert missing.exit_code == 2
+    assert "Error: Missing option '--port' (env var: 'MYAPP_PORT')." in missing.output
+
+    invalid = runner.invoke(cli, ["--port", "abc"])
+    assert invalid.exit_code == 2
+    assert "Invalid value for '--port' (env var: 'MYAPP_PORT'):" in invalid.output
+
+
+def test_error_hint_show_envvar_auto_prefix_respects_allow_and_explicit(runner):
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option(
+        "--disabled", required=True, show_envvar=True, allow_from_autoenv=False
+    )
+    @click.option("--explicit", required=True, show_envvar=True, envvar="CUSTOM_VAR")
+    def cli(disabled, explicit):
+        pass
+
+    result = runner.invoke(cli, ["--explicit", "ok"])
+    assert result.exit_code == 2
+    assert "Error: Missing option '--disabled'." in result.output
+    assert "MYAPP_DISABLED" not in result.output
+
+    result2 = runner.invoke(cli, ["--disabled", "ok"])
+    assert result2.exit_code == 2
+    assert (
+        "Error: Missing option '--explicit' (env var: 'CUSTOM_VAR')." in result2.output
+    )
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))
